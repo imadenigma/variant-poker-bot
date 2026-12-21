@@ -194,7 +194,8 @@ def payoffs(s: HandState, start_stacks: list[int]) -> tuple[int, int]:
 
 
 
-
+def total_chips(s: HandState) -> int:
+    return sum(s.stacks) + sum(s.bets) + s.pot
 
 
 

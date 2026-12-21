@@ -75,9 +75,10 @@ def build_preflop_table(path: str = "data/preflop_equity.json", n: int = 20000, 
     return table
 #build_preflop_table()
 
-PREFLOP_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "preflop_equity.json")
+PREFLOP_PATH = "bot/data/preflop_equity.json"
 _preflop_table: dict[str, float] | None = None
 
+print(PREFLOP_PATH)
 def preflop_equity(c1: eval7.Card, c2: eval7.Card) -> float:
     global _preflop_table
     if _preflop_table is None:
