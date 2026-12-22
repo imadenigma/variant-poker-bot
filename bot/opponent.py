@@ -7,8 +7,7 @@ from scipy.stats import rankdata
 
 from scipy.stats import beta as beta_dist
 from bot.engine import Action, HandState, Move, Street, to_call
-from bot.equity import preflop_equity
-
+from bot.equity import ALL_COMBOS, preflop_equity
 
 @dataclass
 class BetaStat:
@@ -42,11 +41,22 @@ STAT_PRIORS = {
     "bet_unopened": 0.40
 }
 
+
+
+
+def top_share(pct: float, fraction: float, tau: float = 0.08) -> float:
+    return 1 / (1 + math.exp(-(pct - (1 - fraction)) / tau))
+
 @dataclass
 class OpponentModel:
     seat: int
     prior_strength: float = 10.0
     stats: dict[tuple[str, Street], BetaStat] = field(default_factory=dict)
+
+    # share of their bets and raises that really mean a strong hand
+    honesty: BetaStat = field(default_factory=lambda: BetaStat.from_prior(0.8))
+    # their bets and raises in the current hand: (board, how often they do this)
+    bets_seen: list[tuple] = field(default_factory=list)
 
     def stat(self, name:str, street: Street) -> BetaStat:
         key = (name, street)
@@ -57,6 +67,9 @@ class OpponentModel:
     def observe(self, s: HandState, a: Action) -> None:
         if s.to_act != self.seat:
             return
+        if a.move == Move.RAISE:
+            name = "raise_vs_bet" if to_call(s) > 0 else "bet_unopened"
+            self.bets_seen.append((list(s.board), self.stat(name, s.street).mean))
         if to_call(s) > 0:
             self.stat("fold_to_bet", s.street).update(a.move == Move.FOLD)
             self.stat("raise_vs_bet", s.street).update(a.move == Move.RAISE)
@@ -65,6 +78,30 @@ class OpponentModel:
 
     def fold_rate(self, street: Street) -> float:
         return self.stat("fold_to_bet", street).mean
+
+    def learn_from_showdown(self, cards: list[eval7.Card]) -> None:
+        """Their cards are revealed: was each bet of this hand honest, or made with anything?
+
+                Bayes with two explanations for a bet made with a hand at percentile x:
+                honest (x comes from their top hands) or random (x can be anything).
+        """
+        for board, rate in self.bets_seen:
+            live = [c for c in ALL_COMBOS if not set(c) & set(board)]
+            pct = strength_percentiles(live, board)
+            x = next(pct[c] for c in live if set(c) == set(cards))
+            p_honest = self.honesty.mean * top_share(x, rate) / rate
+            p_random = (1 - self.honesty.mean) * 1.0
+            r = p_honest / (p_random + p_honest)
+            self.honesty.alpha += r
+            self.honesty.beta += 1 - r
+        self.bets_seen.clear()
+
+
+
+
+
+
+
 
 def strength_percentiles(combos: list[tuple], board: list[eval7.Card]) -> dict[tuple, float]:
     if not board:
@@ -75,34 +112,45 @@ def strength_percentiles(combos: list[tuple], board: list[eval7.Card]) -> dict[t
     n = len(combos)
     return {c: (r-1) / (n-1) for c, r in zip(combos, ranks)}
 
-def update_range(weights: dict[tuple, float], s: HandState, a: Action, model: OpponentModel, visible: list[eval7.Card], tau: float = 0.08) -> None:
+def update_range(weights: dict[tuple, float], s: HandState, a: Action, model: OpponentModel,
+                 visible: list[eval7.Card], tau: float = 0.08) -> None:
+    """Bayes update of the opponent's range after they play `a`. Call it BEFORE apply(s, a).
+
+    R'(h) is proportional to R(h) * P(a | h), where P(a | h) mixes two explanations:
+    - honest: the action fits the hand (they bet their top hands, softened by `tau`);
+    - random: they do it equally often with any hand, which tells us nothing.
+    model.honesty, learned at showdown, is the weight of the first one.
+    `visible`: the cards our bot can see (its hole cards + the board).
+    """
     if a.move == Move.FOLD:
-        return
+        return                                     # the hand is over: nothing to learn
     seen = set(visible)
     live = [c for c, w in weights.items() if w > 0 and not seen.intersection(c)]
     pct = strength_percentiles(live, list(s.board))
 
-    def top(fraction: float, h: tuple) -> float:
-        return 1 / (1 + math.exp(-(pct[h] - (1-fraction)) / tau))
+    # Which share of their hands plays this way, and is it the strong end or the weak end?
+    if to_call(s) > 0:                             # they faced a bet
+        if a.move == Move.RAISE:
+            rate = model.stat("raise_vs_bet", s.street).mean
+        else:                                      # call: all but the hands they fold
+            rate = 1 - model.fold_rate(s.street)
+        strong_end = True
+    else:                                          # nobody had bet
+        rate = model.stat("bet_unopened", s.street).mean
+        strong_end = a.move == Move.RAISE          # a check comes from the weak end
 
-    if to_call(s) > 0:
-        if a.move == Move.RAISE:
-            q = model.stat("raise_vs_bet", s.street).mean
-            likelihood = lambda h: top(q, h)
-        else:
-            f = model.fold_rate(s.street)
-            likelihood = lambda h: top(1 - f, h)
-    else:
-        b = model.stat("bet_unopened", s.street).mean
-        if a.move == Move.RAISE:
-            likelihood = lambda h: top(b, h)
-        else:
-            likelihood = lambda h: 1 - top(b, h)
+    honesty = model.honesty.mean
+
+    def likelihood(c: tuple) -> float:
+        fits = top_share(pct[c], rate, tau)
+        if strong_end:
+            return honesty * fits + (1 - honesty) * rate
+        return honesty * (1 - fits) + (1 - honesty) * (1 - rate)
 
     for c in weights:
         weights[c] = weights[c] * likelihood(c) if c in pct else 0.0
     total = sum(weights.values())
-    for c in weights:
+    for c in weights:                              # renormalise so weights never underflow
         weights[c] /= total
 
 

@@ -89,11 +89,33 @@ def test_a_raise_narrows_the_range_to_strong_hands():
     s = new_hand([200, 200], button=0, rng=random.Random(4))
     hero = C("Qs Jd")
     weights = fresh_range(hero)
-    update_range(weights, s, Action(Move.RAISE, 6), OpponentModel(seat=0), visible=hero)
+    honest = OpponentModel(seat=0, honesty=BetaStat(1000, 0.001))            # always bets honestly
+    update_range(weights, s, Action(Move.RAISE, 6), honest, visible=hero)
     assert share(weights, {"AA", "KK", "QQ", "JJ", "AKs", "AKo"}) > 0.10     # from 0.028
     assert share(weights, {"32o", "42o", "72o"}) < 0.001
     assert sum(weights.values()) == pytest.approx(1.0)
     assert weights[combo("Qs", "Kd")] == 0.0          # blocked by our own Q♠
+
+
+def test_a_raise_from_someone_who_bets_anything_tells_us_nothing():
+    s = new_hand([200, 200], button=0, rng=random.Random(4))
+    hero = C("Qs Jd")
+    weights = fresh_range(hero)
+    maniac = OpponentModel(seat=0, honesty=BetaStat(0.001, 1000))            # bets with anything
+    before = share(weights, {"AA", "KK", "QQ"})
+    update_range(weights, s, Action(Move.RAISE, 6), maniac, visible=hero)
+    assert share(weights, {"AA", "KK", "QQ"}) == pytest.approx(before, rel=0.01)
+
+
+@pytest.mark.parametrize("cards, more_honest", [("As Ah", True), ("7s 2d", False)])
+def test_showdowns_change_how_much_we_trust_their_bets(cards, more_honest):
+    model = OpponentModel(seat=0)
+    before = model.honesty.mean
+    s = new_hand([200, 200], button=0, rng=random.Random(4))
+    model.observe(s, Action(Move.RAISE, 6))
+    model.learn_from_showdown(C(cards))
+    assert (model.honesty.mean > before) == more_honest
+    assert model.bets_seen == []                      # ready for the next hand
 
 
 def test_a_check_makes_the_range_weaker():

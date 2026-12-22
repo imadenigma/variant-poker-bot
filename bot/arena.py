@@ -18,8 +18,10 @@ class SimpleBot:
         return self.choose(s, self.rng)
     def observe(self, s: HandState, a: Action) -> None:
         pass
+    def end_hand(self, s: HandState) -> None:
+        pass
 
-def play_hand(players: list, button: int, seed: int = 0, mirror: bool = False, stack: int = 200) -> int:
+def play_hand(players: list, button: int, seed: int = 0, mirror: bool = False, stack: int = 200, log: list | None = None) -> int:
     if mirror:
         button = 1 - button
     start = [stack, stack]
@@ -33,6 +35,10 @@ def play_hand(players: list, button: int, seed: int = 0, mirror: bool = False, s
         a = players[actor].act(s)
         players[1-actor].observe(s, a)
         apply(s, a)
+    for p in players:
+        p.end_hand(s)
+    if log is not None:
+        log.append(s)
     return payoffs(s, start)[0]
 
 
@@ -56,14 +62,14 @@ def play_match(players: list, hands: int = 2000, seed: int = 0, mirror: bool = T
     if mirror:
         for i in range(hands // 2):
             a = play_hand(players, i % 2, seed + i, stack = stack)
-            b = play_hand(players, 1 - i % 2, seed + i ,mirror=True , stack = stack)
-            samples.append((a * b) / 2)
+            b = play_hand(players, i % 2, seed + i ,mirror=True , stack = stack)
+            samples.append((a + b) / 2)
     else:
         for i in range(hands):
             samples.append(play_hand(players, i % 2, seed + i, stack = stack))
     n = len(samples)
     mean = sum(samples) / n
-    sd = math.sqrt(sum(x - mean) ** 2 for x in samples / (n - 1))
+    sd = math.sqrt(sum((x - mean) ** 2 for x in samples) / (n - 1))
     to_bb10 = 100 / big_blind
     return MatchResult(mean * to_bb10, 1.96 * sd / math.sqrt(n) * to_bb10,
                        2 * n if mirror else n)

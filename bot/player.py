@@ -20,6 +20,7 @@ class Bot:
         self.villain_range: dict | None = None
     def start_hand(self) -> None:
         self.villain_range = None
+        self.model.bets_seen.clear()
 
     def act(self, s: HandState) -> Action:
         return decide(s, self.params, self.rng, self.model, self.villain_range)
@@ -30,4 +31,7 @@ class Bot:
         visible = s.hole[self.seat] + s.board
         update_range(self.villain_range, s, a, self.model, visible)
         self.model.observe(s, a)
-        
+
+    def end_hand(self, s: HandState) -> None:
+        if s.folded is None:
+            self.model.learn_from_showdown(s.hole[1-self.seat])
