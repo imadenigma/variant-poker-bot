@@ -50,10 +50,9 @@ def equity_mc(hero: list[eval7.Card], board: list[eval7.Card] = (), villain_rang
     return eq, math.sqrt(eq * (1-eq) / n)
 
 def hand_class(c1: eval7.Card, c2: eval7.Card) -> str:
-
-    r1,r2 = str(c1)[0], str(c2)[0]
-    if RANKS.index(r1) > RANKS.index(r2):
-        r1, r2 = r2, r1
+    r1, r2 = str(c1)[0], str(c2)[0]
+    if RANKS.index(r1) < RANKS.index(r2):
+        r1, r2 = r2, r1                        # higher rank first: 'AK', never 'KA'
     if r1 == r2:
         return r1 + r2
     suited = str(c1)[1] == str(c2)[1]
@@ -75,7 +74,7 @@ def build_preflop_table(path: str = "data/preflop_equity.json", n: int = 20000, 
     return table
 #build_preflop_table()
 
-PREFLOP_PATH = "bot/data/preflop_equity.json"
+PREFLOP_PATH = "data/preflop_equity.json"
 _preflop_table: dict[str, float] | None = None
 
 print(PREFLOP_PATH)
