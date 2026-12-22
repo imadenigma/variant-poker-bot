@@ -6,7 +6,6 @@ import math
 import os
 import random
 import eval7
-from pylint.checkers.raw_metrics import report_raw_stats
 
 from bot.engine import RANKS, SUITS
 
@@ -42,7 +41,7 @@ def equity_mc(hero: list[eval7.Card], board: list[eval7.Card] = (), villain_rang
     need = 5 - len(board)
     total = 0.0
     for villain in rng.choices(combos, weights=weights, k=n):
-        rest = [c for c in deck if c != villain and c != villain[1]]
+        rest = [c for c in deck if c != villain[0] and c != villain[1]]
         runout = rng.sample(rest, need)
         total += showdown_score(hero, list(villain), board + runout)
 

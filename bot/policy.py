@@ -3,7 +3,6 @@ from __future__ import annotations
 import random
 
 from bot.engine import Action, HandState, Move, Street, legal_actions
-from bot.equity import equity_mc, preflop_equity
 from dataclasses import dataclass
 
 from bot.equity import equity_mc, preflop_equity
@@ -52,7 +51,7 @@ def decide(s: HandState, params: PolicyParams = PolicyParams(),
         if eq < needed + params.call_margin:
             return Action(Move.FOLD)
         if eq > params.raise_eq and size is not None:
-            return Action(Move.RAISE)
+            return Action(Move.RAISE, size)
         return Action(Move.CALL)
     if size is not None:
         if eq > params.value_bet_eq or rng.random() < bluff_freq(s, size, params, model):

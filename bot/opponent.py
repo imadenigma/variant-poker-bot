@@ -3,7 +3,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 import eval7
-from mypyc.primitives import tuple_ops
 from scipy.stats import rankdata
 
 from scipy.stats import beta as beta_dist
