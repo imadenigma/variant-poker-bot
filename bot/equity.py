@@ -29,7 +29,7 @@ def equity_exact(hero: list[eval7.Card], villain: list[eval7.Card], board: list[
         n += 1
     return total / n
 
-def equity_mc(hero: list[eval7.Card], board: list[eval7.Card] = (), villain_range: dict | None = None, n: int = 2500, rng: random.Random | None = None) -> tuple[float, float]:
+def sample_showdowns(hero: list[eval7.Card], board: list[eval7.Card], villain_range: dict | None = None, n: int = 2500, rng: random.Random | None = None) -> list[tuple[float, float]]:
     rng = rng or random.Random()
     board = list(board)
     seen = set(hero) | set(board)
@@ -39,14 +39,19 @@ def equity_mc(hero: list[eval7.Card], board: list[eval7.Card] = (), villain_rang
     weights = [villain_range[c] for c in combos]
     deck = [c for c in FULL_DECK if c not in seen]
     need = 5 - len(board)
-    total = 0.0
+    samples = []
     for villain in rng.choices(combos, weights=weights, k=n):
         rest = [c for c in deck if c != villain[0] and c != villain[1]]
         runout = rng.sample(rest, need)
-        total += showdown_score(hero, list(villain), board + runout)
+        samples.append((villain, showdown_score(hero, list(villain), board + runout)))
+    return samples
 
-    eq = total / n
-    return eq, math.sqrt(eq * (1-eq) / n)
+
+
+def equity_mc(hero: list[eval7.Card], board: list[eval7.Card] = (), villain_range: dict | None = None, n: int = 2500, rng: random.Random | None = None) -> tuple[float, float]:
+    samples = sample_showdowns(hero, board, villain_range, n, rng)
+    eq = sum(score for _, score in samples) / n
+    return eq, math.sqrt(eq * (1 - eq) / n)
 
 def hand_class(c1: eval7.Card, c2: eval7.Card) -> str:
     r1, r2 = str(c1)[0], str(c2)[0]
@@ -76,7 +81,7 @@ def build_preflop_table(path: str = "data/preflop_equity.json", n: int = 20000, 
 PREFLOP_PATH = "data/preflop_equity.json"
 _preflop_table: dict[str, float] | None = None
 
-print(PREFLOP_PATH)
+#print(PREFLOP_PATH)
 def preflop_equity(c1: eval7.Card, c2: eval7.Card) -> float:
     global _preflop_table
     if _preflop_table is None:

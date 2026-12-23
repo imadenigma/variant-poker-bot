@@ -47,19 +47,30 @@ STAT_PRIORS = {
 def top_share(pct: float, fraction: float, tau: float = 0.08) -> float:
     return 1 / (1 + math.exp(-(pct - (1 - fraction)) / tau))
 
+def bet_bucket(call: int, pot: int) -> int:
+    size = call / (pot - call)
+    return sum(size >= limit for limit in (0.6,1.1,2.2)) # Size class of a bet: 0 (small), 1 (about a pot), 2 (big) or 3 (huge)
+
+
+
+
+
+
+
+
+
 @dataclass
 class OpponentModel:
     seat: int
     prior_strength: float = 10.0
-    stats: dict[tuple[str, Street], BetaStat] = field(default_factory=dict)
-
+    stats: dict[tuple, BetaStat] = field(default_factory=dict)
     # share of their bets and raises that really mean a strong hand
     honesty: BetaStat = field(default_factory=lambda: BetaStat.from_prior(0.8))
     # their bets and raises in the current hand: (board, how often they do this)
     bets_seen: list[tuple] = field(default_factory=list)
 
-    def stat(self, name:str, street: Street) -> BetaStat:
-        key = (name, street)
+    def stat(self, name:str, street: Street, bucket: int | None = None) -> BetaStat:
+        key = (name, street, bucket)
         if key not in self.stats:
             self.stats[key] = BetaStat.from_prior(STAT_PRIORS[name], self.prior_strength)
         return self.stats[key]
@@ -67,12 +78,15 @@ class OpponentModel:
     def observe(self, s: HandState, a: Action) -> None:
         if s.to_act != self.seat:
             return
+        call = to_call(s)
+        bucket = bet_bucket(call, s.pot + sum(s.bets)) if call > 0 else None
         if a.move == Move.RAISE:
-            name = "raise_vs_bet" if to_call(s) > 0 else "bet_unopened"
-            self.bets_seen.append((list(s.board), self.stat(name, s.street).mean))
-        if to_call(s) > 0:
-            self.stat("fold_to_bet", s.street).update(a.move == Move.FOLD)
-            self.stat("raise_vs_bet", s.street).update(a.move == Move.RAISE)
+            name = "raise_vs_bet" if call > 0 else "bet_unopened"
+            self.bets_seen.append((list(s.board), self.stat(name, s.street, bucket).mean))
+        if call > 0:
+            for b in (bucket, None):
+                self.stat("fold_to_bet", s.street, b).update(a.move == Move.FOLD)
+                self.stat("raise_vs_bet", s.street, b).update(a.move == Move.RAISE)
         else:
             self.stat("bet_unopened", s.street).update(a.move == Move.RAISE)
 
@@ -130,10 +144,11 @@ def update_range(weights: dict[tuple, float], s: HandState, a: Action, model: Op
 
     # Which share of their hands plays this way, and is it the strong end or the weak end?
     if to_call(s) > 0:                             # they faced a bet
+        bucket = bet_bucket(to_call(s), s.pot + sum(s.bets))
         if a.move == Move.RAISE:
-            rate = model.stat("raise_vs_bet", s.street).mean
+            rate = model.stat("raise_vs_bet", s.street, bucket).mean
         else:                                      # call: all but the hands they fold
-            rate = 1 - model.fold_rate(s.street)
+            rate = 1 - model.stat("fold_to_bet", s.street, bucket).mean
         strong_end = True
     else:                                          # nobody had bet
         rate = model.stat("bet_unopened", s.street).mean

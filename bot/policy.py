@@ -19,10 +19,11 @@ def hero_equity(s: HandState, player: int, n: int = 2500,
     return eq
 @dataclass(frozen=True)
 class PolicyParams:
-    value_bet_eq: float = 0.65
+    value_bet_eq: float = 0.55
+    open_eq: float = 0.50
     raise_eq: float = 0.75
     call_margin: float = 0.03
-    bet_fraction: float = 0.75
+    bet_fraction: float = 1.5
     bluff_freq: float = 0.10
     mc_samples: int = 2500
     exploit_confidence: float = 0.80  # change bluffing only when this sure about their fold rate
@@ -45,6 +46,9 @@ def decide(s: HandState, params: PolicyParams = PolicyParams(),
     la = legal_actions(s)
     eq = hero_equity(s, p, n=params.mc_samples, rng=rng, villain_range=villain_range)
     size = raise_to(s, params.bet_fraction)
+    if not s.history and size is not None and eq > params.open_eq:
+        return Action(Move.RAISE, size)
+    
     if la["call"] > 0:
         pot = s.pot + sum(s.bets)
         needed = la["call"] / (pot + la["call"])

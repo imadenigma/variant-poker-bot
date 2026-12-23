@@ -68,6 +68,19 @@ def test_model_ignores_our_own_actions():
     model.observe(s, Action(Move.CALL))               # seat 0 acts: not the modelled player
     assert model.stats == {}
 
+def test_model_learns_one_fold_rate_per_bet_size():
+    model = OpponentModel(seat=0)
+    for size, reply in ((2, Move.CALL), (60, Move.FOLD)):    # calls small bets, folds to huge ones
+        for i in range(50):
+            s = new_hand([200, 200], button=0, rng=random.Random(i))
+            apply(s, Action(Move.CALL))
+            apply(s, Action(Move.CHECK))                     # flop: the pot is 4, seat 1 bets first
+            apply(s, Action(Move.RAISE, size))
+            model.observe(s, Action(reply))
+    assert model.stat("fold_to_bet", Street.FLOP, 0).mean < 0.10       # small bets
+    assert model.stat("fold_to_bet", Street.FLOP, 3).mean > 0.90       # huge bets
+    assert model.fold_rate(Street.FLOP) == pytest.approx(0.5, abs=0.01)   # all sizes together
+
 
 # ---------- strength_percentiles ----------
 
@@ -138,7 +151,7 @@ def model_with_folds(folds: int, n: int) -> OpponentModel:
 
 
 def test_bluff_frequency_follows_the_fold_rate_but_is_capped():
-    params = PolicyParams()
+    params = PolicyParams(bet_fraction=0.75)
     s = new_hand([200, 200], button=0, rng=random.Random(3))
     apply(s, Action(Move.CALL))
     apply(s, Action(Move.CHECK))                      # flop: break-even fold rate is 42.9%
