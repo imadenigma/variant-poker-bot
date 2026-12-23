@@ -5,7 +5,7 @@ import random
 from bot.engine import Action, HandState
 from bot.equity import ALL_COMBOS
 from bot.opponent import OpponentModel, update_range
-from bot.policy import PolicyParams, decide
+from bot.policy import *
 
 
 class Bot:
@@ -23,7 +23,8 @@ class Bot:
         self.model.bets_seen.clear()
 
     def act(self, s: HandState) -> Action:
-        return decide(s, self.params, self.rng, self.model, self.villain_range)
+        choose = decide_ev if self.params.use_ev else decide
+        return choose(s, self.params, self.rng, self.model, self.villain_range)
 
     def observe(self, s: HandState, a: Action) -> None:
         if self.villain_range is None:
@@ -35,3 +36,4 @@ class Bot:
     def end_hand(self, s: HandState) -> None:
         if s.folded is None:
             self.model.learn_from_showdown(s.hole[1-self.seat])
+

@@ -28,6 +28,7 @@ class PolicyParams:
     exploit_confidence: float = 0.80  # change bluffing only when this sure about their fold rate
     max_bluff_freq: float = 0.35      # cap on bluffing, even against an opponent who folds a lot
     raise_margin: float = 0.15 # raise_ev: equity taken off when a bet is called (safety)
+    use_ev: bool = True
 
 def raise_to(s: HandState, fraction: float) -> int | None:
     la = legal_actions(s)
@@ -123,6 +124,7 @@ def decide_ev(s: HandState, params: PolicyParams, rng: random.Random, model: Opp
         if ev > best_ev:
             best, best_ev = Action(Move.RAISE, size), ev
     return best
+
 
 
 
