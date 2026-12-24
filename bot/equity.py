@@ -15,9 +15,7 @@ ALL_COMBOS = list(itertools.combinations(FULL_DECK, 2))
 
 
 def showdown_score(hero: list[eval7.Card], villain: list[eval7.Card], board: list[eval7.Card], variant: Variant = HOLDEM) -> float:
-    a = variant.strength(hero , board)
-    b = variant.strength(villain , board)
-    return 1.0 if a > b else 0.5 if a == b else 0.0
+    return variant.showdown(hero, villain, board)
 
 def equity_exact(hero: list[eval7.Card], villain: list[eval7.Card], board: list[eval7.Card]) -> float:
     board = list(board)

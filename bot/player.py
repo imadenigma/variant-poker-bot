@@ -37,3 +37,5 @@ class Bot:
         if s.folded is None:
             self.model.learn_from_showdown(s.hole[1-self.seat], s.variant)
 
+    def pick(self, s: HandState) -> str:
+        return s.variant.pick(s, self.seat, self.villain_range, self.rng)

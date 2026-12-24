@@ -5,7 +5,7 @@ import random
 from dataclasses import dataclass
 from typing import Callable
 
-from bot.engine import Action, HandState, apply, is_terminal, new_hand, payoffs
+from bot.engine import Action, HandState, apply, is_terminal, new_hand, payoffs, resolve
 from bot.variant import *
 
 class SimpleBot:
@@ -16,6 +16,10 @@ class SimpleBot:
         pass
     def act(self, s: HandState) -> Action:
         return self.choose(s, self.rng)
+
+    def pick(self, s: HandState):
+        return s.variant.naive_pick
+
     def observe(self, s: HandState, a: Action) -> None:
         pass
     def end_hand(self, s: HandState) -> None:
@@ -31,6 +35,9 @@ def play_hand(players: list, button: int, seed: int = 0, mirror: bool = False, s
     for p in players:
         p.start_hand()
     while not is_terminal(s):
+        if s.waiting:
+            resolve(s, [p.pick(s) for p in players])
+            continue
         actor = s.to_act
         a = players[actor].act(s)
         players[1-actor].observe(s, a)

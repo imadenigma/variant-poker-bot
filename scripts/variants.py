@@ -8,8 +8,9 @@ from bot.arena import play_match
 from bot.engine import Action, HandState, Move
 from bot.player import Bot
 from bot.sparring import FAST
-from bot.variant import HOLDEM, VARIANTS
-
+from bot.variant import HOLDEM
+from bot.rules import VARIANTS
+from bot.equity import FULL_DECK, preflop_equity
 
 class UnawareBot(Bot):
     def act(self, s: HandState) -> Action:
@@ -20,6 +21,10 @@ class UnawareBot(Bot):
 
     def end_hand(self, s: HandState) -> None:
         super().end_hand(replace(s, variant=HOLDEM))
+
+    def pick(self, s: HandState):
+        return s.variant.naive_pick
+
 
 def one_match(name: str, hands: int, seed: int) -> tuple[float, float]:
     players = [Bot(0, FAST, random.Random(1)), UnawareBot(1, FAST, random.Random(2))]
@@ -34,6 +39,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=4_000_000)
     args = parser.parse_args()
 
+    preflop_equity(*FULL_DECK[:2], VARIANTS[args.variant])
     jobs = [(args.variant, args.hands, args.seed + 10_000 * i) for i in range(args.matches)]
     with Pool() as pool:
         results = pool.starmap(one_match, jobs)

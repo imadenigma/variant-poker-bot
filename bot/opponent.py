@@ -122,7 +122,7 @@ def strength_percentiles(combos: list[tuple], board: list[eval7.Card], variant: 
     if not board:
         values = [preflop_equity(*c, variant) for c in combos]
     else:
-        values = [variant.strength(c,board) for c in combos]
+        values = variant.values(combos, board)
     ranks = rankdata(values, method='average')
     n = len(combos)
     return {c: (r-1) / (n-1) for c, r in zip(combos, ranks)}

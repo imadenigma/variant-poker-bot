@@ -164,18 +164,7 @@ def _next_street(s: HandState):
     s.pot += sum(s.bets)
     s.bets = [0, 0]
 
-    while True:
-        s.street = Street(s.street.value + 1)
-        if s.street == Street.FLOP:
-            s.board += [s.deck.pop() for _ in range(3)]
-        elif s.street in (Street.TURN, Street.RIVER):
-            s.board.append(s.deck.pop())
-        if s.street == Street.SHOWDOWN or min(s.stacks) > 0:
-            break
-    s.acted = [False, False]
-    s.last_raise = s.big_blind
-    s.to_act = 1-s.button
-
+    _deal_streets(s)
 
 
 def _deal_streets(s: HandState, picked: bool = False) -> None:
@@ -214,10 +203,9 @@ def payoffs(s: HandState, start_stacks: list[int]) -> tuple[int, int]:
     if s.folded is not None:
         final[1-s.folded] += pot
     else:
-        v0 = s.variant.strength(s.hole[0], s.board)
-        v1 = s.variant.strength(s.hole[1], s.board)
-        if v0 != v1:
-            final[0 if v0 > v1 else 1] += pot
+        share = s.variant.showdown(s.hole[0], s.hole[1], s.board, s.picks)
+        if share != 0.5:
+            final[0 if share == 1 else 1] += pot
         else:
             half = pot // 2
             final[s.button] += half
