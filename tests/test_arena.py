@@ -4,7 +4,7 @@ They use tiny bots whose results can be worked out by hand.
 """
 import pytest
 
-from bot.arena import SimpleBot, play_hand, play_match
+from bot.arena import *
 from bot.engine import Action, Move, legal_actions
 
 
@@ -57,3 +57,13 @@ def test_win_rate_of_a_match_worked_out_by_hand(mirror):
     assert r.bb100 == pytest.approx(75)
     assert r.hands == 200
     assert r.significant
+
+
+def test_arena_plays_the_variant():
+    def call(s, rng):
+        return Action(Move.CALL if legal_actions(s)["call"] else Move.CHECK)
+
+    players = [SimpleBot(call), SimpleBot(call)]
+    for seed in range(20):
+        normal = play_hand(players, button=0, seed=seed)
+        assert play_hand(players, button=0, seed=seed, variant=LowWins()) == -normal

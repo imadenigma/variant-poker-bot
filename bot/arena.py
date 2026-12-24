@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from bot.engine import Action, HandState, apply, is_terminal, new_hand, payoffs
-
+from bot.variant import *
 
 class SimpleBot:
     def __init__(self, choose: Callable[[HandState, random.Random], Action], seed: int = 0):
@@ -21,11 +21,11 @@ class SimpleBot:
     def end_hand(self, s: HandState) -> None:
         pass
 
-def play_hand(players: list, button: int, seed: int = 0, mirror: bool = False, stack: int = 200, log: list | None = None) -> int:
+def play_hand(players: list, button: int, seed: int = 0, mirror: bool = False, stack: int = 200, log: list | None = None, variant: Variant = HOLDEM) -> int:
     if mirror:
         button = 1 - button
     start = [stack, stack]
-    s = new_hand(start, button, rng=random.Random(seed))
+    s = new_hand(start, button, rng=random.Random(seed), variant=variant)
     if mirror:
         s.hole.reverse()
     for p in players:
@@ -57,16 +57,16 @@ class MatchResult:
         return f"{self.bb100:+.0f} ± {self.ci95:.0f} bb/100 over {self.hands} hands ({verdict})"
 
 def play_match(players: list, hands: int = 2000, seed: int = 0, mirror: bool = True,
-               stack:int = 200, big_blind: int = 2) -> MatchResult:
+               stack:int = 200, big_blind: int = 2,variant: Variant = HOLDEM) -> MatchResult:
     samples = []
     if mirror:
         for i in range(hands // 2):
-            a = play_hand(players, i % 2, seed + i, stack = stack)
-            b = play_hand(players, i % 2, seed + i ,mirror=True , stack = stack)
+            a = play_hand(players, i % 2, seed + i, stack = stack, variant=variant)
+            b = play_hand(players, i % 2, seed + i ,mirror=True , stack = stack, variant=variant)
             samples.append((a + b) / 2)
     else:
         for i in range(hands):
-            samples.append(play_hand(players, i % 2, seed + i, stack = stack))
+            samples.append(play_hand(players, i % 2, seed + i, stack = stack, variant=variant))
     n = len(samples)
     mean = sum(samples) / n
     sd = math.sqrt(sum((x - mean) ** 2 for x in samples) / (n - 1))

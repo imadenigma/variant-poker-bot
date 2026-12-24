@@ -35,5 +35,5 @@ class Bot:
 
     def end_hand(self, s: HandState) -> None:
         if s.folded is None:
-            self.model.learn_from_showdown(s.hole[1-self.seat])
+            self.model.learn_from_showdown(s.hole[1-self.seat], s.variant)
 

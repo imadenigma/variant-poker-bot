@@ -3,7 +3,7 @@ import random
 
 from enum import Enum, auto
 from dataclasses import dataclass, field
-
+from bot.variant import *
 
 RANKS = "23456789TJQKA"
 SUITS = "shdc"
@@ -44,6 +44,7 @@ class HandState:
     acted: list[bool] = field(default_factory=lambda: [False, False])
     folded: int | None = None
     history: list[tuple[int, Street, Action]] = field(default_factory=list)
+    variant: Variant = HOLDEM
 
 def new_deck(rng: random.Random) -> list[eval7.Card]:
     cards = [eval7.Card(r + s) for r in RANKS for s in SUITS]
@@ -51,11 +52,11 @@ def new_deck(rng: random.Random) -> list[eval7.Card]:
     return cards
 
 
-def new_hand(stacks: list[int], button: int, small_blind: int = 1, big_blind: int = 2, rng: random.Random | None = None) -> HandState:
+def new_hand(stacks: list[int], button: int, small_blind: int = 1, big_blind: int = 2, rng: random.Random | None = None,
+             variant: Variant = HOLDEM) -> HandState:
     rng = rng or random.Random()
     stacks = list(stacks)
     deck = new_deck(rng)
-
     bets = [0, 0]
     for player, blind in ((button, small_blind), (1 - button, big_blind)):
         amount = min(blind, stacks[player])
@@ -63,7 +64,8 @@ def new_hand(stacks: list[int], button: int, small_blind: int = 1, big_blind: in
         bets[player] = amount
 
     hole = [[deck.pop(), deck.pop()], [deck.pop(), deck.pop()]]
-    s = HandState(stacks=stacks, bets=bets, pot = 0, hole=hole, board = [], deck = deck, button = button, big_blind = big_blind, street = Street.PREFLOP, to_act = button, last_raise = big_blind)
+    s = HandState(stacks=stacks, bets=bets, pot = 0, hole=hole, board = [], deck = deck, button = button, big_blind = big_blind, street = Street.PREFLOP, to_act = button, last_raise = big_blind, variant = variant)
+
     if _street_over(s):
         _next_street(s)
     return s
@@ -182,8 +184,8 @@ def payoffs(s: HandState, start_stacks: list[int]) -> tuple[int, int]:
     if s.folded is not None:
         final[1-s.folded] += pot
     else:
-        v0 = eval7.evaluate(s.hole[0] + s.board)
-        v1 = eval7.evaluate(s.hole[1] + s.board)
+        v0 = s.variant.strength(s.hole[0], s.board)
+        v1 = s.variant.strength(s.hole[1], s.board)
         if v0 != v1:
             final[0 if v0 > v1 else 1] += pot
         else:

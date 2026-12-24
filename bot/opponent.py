@@ -8,6 +8,7 @@ from scipy.stats import rankdata
 from scipy.stats import beta as beta_dist
 from bot.engine import Action, HandState, Move, Street, to_call
 from bot.equity import ALL_COMBOS, preflop_equity
+from bot.variant import *
 
 @dataclass
 class BetaStat:
@@ -93,7 +94,7 @@ class OpponentModel:
     def fold_rate(self, street: Street) -> float:
         return self.stat("fold_to_bet", street).mean
 
-    def learn_from_showdown(self, cards: list[eval7.Card]) -> None:
+    def learn_from_showdown(self, cards: list[eval7.Card], variant: Variant = HOLDEM) -> None:
         """Their cards are revealed: was each bet of this hand honest, or made with anything?
 
                 Bayes with two explanations for a bet made with a hand at percentile x:
@@ -101,7 +102,7 @@ class OpponentModel:
         """
         for board, rate in self.bets_seen:
             live = [c for c in ALL_COMBOS if not set(c) & set(board)]
-            pct = strength_percentiles(live, board)
+            pct = strength_percentiles(live, board, variant)
             x = next(pct[c] for c in live if set(c) == set(cards))
             p_honest = self.honesty.mean * top_share(x, rate) / rate
             p_random = (1 - self.honesty.mean) * 1.0
@@ -117,11 +118,11 @@ class OpponentModel:
 
 
 
-def strength_percentiles(combos: list[tuple], board: list[eval7.Card]) -> dict[tuple, float]:
+def strength_percentiles(combos: list[tuple], board: list[eval7.Card], variant: Variant = HOLDEM) -> dict[tuple, float]:
     if not board:
-        values = [preflop_equity(*c) for c in combos]
+        values = [preflop_equity(*c, variant) for c in combos]
     else:
-        values = [eval7.evaluate(list(c) + list(board)) for c in combos]
+        values = [variant.strength(c,board) for c in combos]
     ranks = rankdata(values, method='average')
     n = len(combos)
     return {c: (r-1) / (n-1) for c, r in zip(combos, ranks)}
@@ -140,7 +141,7 @@ def update_range(weights: dict[tuple, float], s: HandState, a: Action, model: Op
         return                                     # the hand is over: nothing to learn
     seen = set(visible)
     live = [c for c, w in weights.items() if w > 0 and not seen.intersection(c)]
-    pct = strength_percentiles(live, list(s.board))
+    pct = strength_percentiles(live, list(s.board), s.variant)
 
     # Which share of their hands plays this way, and is it the strong end or the weak end?
     if to_call(s) > 0:                             # they faced a bet
