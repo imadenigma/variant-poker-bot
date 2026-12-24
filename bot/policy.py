@@ -13,8 +13,8 @@ def hero_equity(s: HandState, player: int, n: int = 2500,
                 villain_range: dict | None = None) -> float:
     hole = s.hole[player]
     if villain_range is None and s.street == Street.PREFLOP:
-        return preflop_equity(*hole)
-    eq, _ = equity_mc(hole, s.board, villain_range=villain_range, n=n, rng=rng)
+        return preflop_equity(*hole, s.variant)
+    eq, _ = equity_mc(hole, s.board, villain_range, n=n, rng=rng, variant=s.variant)
     return eq
 @dataclass(frozen=True)
 class PolicyParams:
@@ -103,7 +103,7 @@ def decide_ev(s: HandState, params: PolicyParams, rng: random.Random, model: Opp
     p = s.to_act
     la = legal_actions(s)
     pot = s.pot + sum(s.bets)
-    samples = sample_showdowns(s.hole[p], s.board, villain_range=villain_range, n=params.mc_samples, rng=rng)
+    samples = sample_showdowns(s.hole[p], s.board, villain_range, params.mc_samples, rng, s.variant)
     eq = sum(score for _, score in samples) / len(samples)
     #without raising:
     if la["call"] > 0:
@@ -118,7 +118,7 @@ def decide_ev(s: HandState, params: PolicyParams, rng: random.Random, model: Opp
     seen = set(s.hole[p] + s.board)
     weights = villain_range or dict.fromkeys(ALL_COMBOS, 1.0)
     live = [c for c, w in weights.items() if w > 0 and not seen.intersection(c)]
-    pct = strength_percentiles(live, s.board)
+    pct = strength_percentiles(live, s.board, s.variant)
     for size in sorted({raise_to(s, f) for f in BET_SIZES}):
         ev = raise_ev(s, size, samples, pct, params, model)
         if ev > best_ev:

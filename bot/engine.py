@@ -45,6 +45,8 @@ class HandState:
     folded: int | None = None
     history: list[tuple[int, Street, Action]] = field(default_factory=list)
     variant: Variant = HOLDEM
+    waiting: bool = False
+    picks: list | None = None
 
 def new_deck(rng: random.Random) -> list[eval7.Card]:
     cards = [eval7.Card(r + s) for r in RANKS for s in SUITS]
@@ -174,6 +176,34 @@ def _next_street(s: HandState):
     s.last_raise = s.big_blind
     s.to_act = 1-s.button
 
+
+
+def _deal_streets(s: HandState, picked: bool = False) -> None:
+
+    while True:
+        street = Street(s.street.value + 1)
+        if street.name == s.variant.pick_before and not picked:
+            s.waiting = True
+            return
+        s.street = street
+        if s.street == Street.FLOP:
+            s.board += [s.deck.pop() for _ in range(3)]
+        elif s.street in (Street.TURN, Street.RIVER):
+            s.board.append(s.deck.pop())
+        if s.street == Street.SHOWDOWN or min(s.stacks) > 0:
+            break
+
+    # Reset per-street bookkeeping; after the flop, the big blind acts first
+    s.acted = [False, False]
+    s.last_raise = s.big_blind
+    s.to_act = 1 - s.button
+
+def resolve(s: HandState, picks: list) -> None:
+    """Both players made their secret pick (picks[0], picks[1]): apply it and continue."""
+    s.picks = picks
+    s.waiting = False
+    s.variant.resolve(s)
+    _deal_streets(s, picked=True)
 
 def payoffs(s: HandState, start_stacks: list[int]) -> tuple[int, int]:
     if not is_terminal(s):
